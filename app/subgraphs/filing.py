@@ -133,11 +133,6 @@ async def query_rewriter_node(state: FilingSubgraphState) -> dict[str, Any]:
     objective = state.get("objective", "")
     tickers = state.get("tickers", [])
 
-    def _mock_rewrite() -> RewrittenQueries:
-        queries = [f"{t} MD&A revenue gross margin risk factors" for t in tickers]
-        queries.append(objective)
-        return RewrittenQueries(queries=queries)
-
     parsed = await invoke_structured_llm(
         schema=RewrittenQueries,
         system_prompt=(
@@ -145,7 +140,6 @@ async def query_rewriter_node(state: FilingSubgraphState) -> dict[str, Any]:
             "search queries covering MD&A, Risk Factors, and financial notes."
         ),
         user_prompt=f"Objective: {objective}\nTickers: {tickers}",
-        mock_factory=_mock_rewrite,
     )
     return {"rewritten_queries": parsed.queries}
 
@@ -191,14 +185,6 @@ async def relevance_grader_node(state: FilingSubgraphState) -> dict[str, Any]:
     if not docs:
         return {"graded_docs": []}
 
-    def _mock_grades() -> RelevanceGrades:
-        return RelevanceGrades(
-            grades=[
-                DocumentGrade(doc_id=d["doc_id"], relevant=True, score=0.92)
-                for d in docs
-            ]
-        )
-
     doc_summary = "\n".join(
         f"[{d['doc_id']}] ({d['ticker']} {d['form_type']} {d['filing_date']}): {d['text']}"
         for d in docs
@@ -207,7 +193,6 @@ async def relevance_grader_node(state: FilingSubgraphState) -> dict[str, Any]:
         schema=RelevanceGrades,
         system_prompt="Grade each SEC filing excerpt for relevance to the objective.",
         user_prompt=f"Objective: {objective}\n\nExcerpts:\n{doc_summary}",
-        mock_factory=_mock_grades,
     )
     relevant_scores = {g.doc_id: g.score for g in graded.grades if g.relevant}
     graded_docs = [
@@ -230,19 +215,6 @@ async def claim_extractor_node(state: FilingSubgraphState) -> dict[str, Any]:
             "errors": [f"[filing:{task_id}] No filings available on or before {state['as_of_date']}."],
         }
 
-    def _mock_claims() -> ExtractedClaims:
-        return ExtractedClaims(
-            claims=[
-                ExtractedClaimItem(
-                    doc_id=d["doc_id"],
-                    ticker=d["ticker"],
-                    claim_text=d["text"],
-                    relevance_score=float(d.get("relevance_score", 0.9)),
-                )
-                for d in graded_docs
-            ]
-        )
-
     doc_context = "\n".join(
         f"[{d['doc_id']}] {d['ticker']} {d['form_type']} ({d['filing_date']}): {d['text']}"
         for d in graded_docs
@@ -251,7 +223,6 @@ async def claim_extractor_node(state: FilingSubgraphState) -> dict[str, Any]:
         schema=ExtractedClaims,
         system_prompt="Extract concise, verifiable factual claims grounded strictly in the provided SEC filings.",
         user_prompt=f"Excerpts:\n{doc_context}",
-        mock_factory=_mock_claims,
     )
 
     docs_by_id = {d["doc_id"]: d for d in graded_docs}

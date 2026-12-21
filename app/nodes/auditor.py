@@ -30,56 +30,6 @@ class ContradictionReport(BaseModel):
     contradictions: list[DetectedContradiction] = Field(default_factory=list)
 
 
-def _format_mock_draft(state: FinancialGraphState) -> str:
-    """Build a deterministic, citation-grounded markdown report when MOCK_LLM=true."""
-    tickers = state.get("tickers", [])
-    as_of_date = state.get("as_of_date", "")
-    quant_results = state.get("quant_results", [])
-    filing_claims = state.get("filing_claims", [])
-    market_data = state.get("market_data", [])
-
-    lines: list[str] = [
-        f"# Financial Analysis Report ({', '.join(tickers)})",
-        f"**As-of Date (Anti-Lookahead Cutoff):** `{as_of_date}`",
-        "",
-        "## 1. Quantitative Metrics",
-    ]
-    if quant_results:
-        for res in quant_results:
-            cite_id = f"quant-{res['ticker']}-{as_of_date}"
-            lines.append(
-                f"- **{res['ticker']} — {res['metric_name']}**: {res['value']}{res['unit']} [{cite_id}]"
-            )
-    else:
-        lines.append("- No quantitative metrics available.")
-
-    lines.extend(["", "## 2. SEC Filing Evidence"])
-    if filing_claims:
-        for claim in filing_claims:
-            lines.append(
-                f"- **{claim['ticker']} ({claim['form_type']}, {claim['filing_date']}, "
-                f"{claim['section']})**: {claim['claim_text']} [{claim['citation_id']}]"
-            )
-    else:
-        lines.append("- No SEC filing claims retrieved.")
-
-    lines.extend(["", "## 3. Market & Transcript Intelligence"])
-    if market_data:
-        for snap in market_data:
-            cite_id = f"market-price-{snap['ticker']}-{as_of_date}"
-            lines.append(
-                f"- **{snap['ticker']}**: Close `${snap['close_price']}`, "
-                f"Period Return `{snap['period_return_pct']}%`, "
-                f"Annualized Vol `{snap['volatility_annualized_pct']}%` [{cite_id}]"
-            )
-            for quote in snap.get("transcript_highlights", []):
-                lines.append(f"  - Transcript/News: {quote}")
-    else:
-        lines.append("- No market data available.")
-
-    return "\n".join(lines)
-
-
 async def synthesizer_node(state: FinancialGraphState) -> dict[str, Any]:
     """Synthesize quant, filing, and market evidence into a cited draft report."""
     system_prompt = (
@@ -100,7 +50,6 @@ async def synthesizer_node(state: FinancialGraphState) -> dict[str, Any]:
     draft = await invoke_text_llm(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
-        mock_factory=lambda: _format_mock_draft(state),
     )
     return {"draft_report": draft}
 
@@ -212,7 +161,6 @@ async def auditor_node(state: FinancialGraphState) -> dict[str, Any]:
             f"Filings: {state.get('filing_claims', [])}\n"
             f"Market: {state.get('market_data', [])}"
         ),
-        mock_factory=lambda: ContradictionReport(contradictions=[]),
     )
 
     llm_issues: list[AuditIssue] = [

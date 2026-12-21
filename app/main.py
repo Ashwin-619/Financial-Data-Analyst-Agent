@@ -14,7 +14,6 @@ from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from app.graph import managed_financial_graph
-from app.llm import is_mock_llm
 
 load_dotenv()
 
@@ -59,8 +58,8 @@ app = FastAPI(
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
-    """Return service health and current execution mode."""
-    return {"status": "ok", "mock_llm": is_mock_llm()}
+    """Return service health status."""
+    return {"status": "ok"}
 
 
 def _json_dumps(payload: Any) -> str:
@@ -78,7 +77,7 @@ async def analyze(payload: AnalyzeRequest, request: Request) -> EventSourceRespo
     async def event_stream() -> AsyncIterator[dict[str, str]]:
         yield {
             "event": "session",
-            "data": _json_dumps({"thread_id": thread_id, "mock_llm": is_mock_llm()}),
+            "data": _json_dumps({"thread_id": thread_id}),
         }
 
         try:

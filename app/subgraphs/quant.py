@@ -119,30 +119,10 @@ async def schema_lookup_node(state: QuantSubgraphState) -> dict[str, Any]:
 
 
 async def code_writer_node(state: QuantSubgraphState) -> dict[str, Any]:
-    """Generate deterministic Pandas calculation code using Pydantic v2 structured output."""
+    """Generate Pandas calculation code using Pydantic v2 structured output."""
     schema_context = state.get("schema_context", "")
     objective = state.get("objective", "")
     last_error = state.get("execution_error")
-
-    def _mock_code() -> GeneratedQuantCode:
-        code = (
-            "results = []\n"
-            "for ticker, grp in df.sort_values('reported_date').groupby('ticker'):\n"
-            "    latest = grp.iloc[-1]\n"
-            "    gross_margin = round((latest['gross_profit_usd_m'] / latest['revenue_usd_m']) * 100, 2)\n"
-            "    op_margin = round((latest['operating_income_usd_m'] / latest['revenue_usd_m']) * 100, 2)\n"
-            "    results.append({'ticker': ticker, 'metric_name': 'gross_margin_pct', 'value': float(gross_margin), 'unit': '%'})\n"
-            "    results.append({'ticker': ticker, 'metric_name': 'operating_margin_pct', 'value': float(op_margin), 'unit': '%'})\n"
-            "    if len(grp) >= 2:\n"
-            "        prev = grp.iloc[0]\n"
-            "        rev_growth = round(((latest['revenue_usd_m'] - prev['revenue_usd_m']) / prev['revenue_usd_m']) * 100, 2)\n"
-            "        results.append({'ticker': ticker, 'metric_name': 'revenue_growth_pct', 'value': float(rev_growth), 'unit': '%'})\n"
-            "    print(f\"{ticker} ({latest['fiscal_period']}): GM={gross_margin}%, OM={op_margin}%\")\n"
-        )
-        return GeneratedQuantCode(
-            rationale="Compute latest gross margin, operating margin, and period revenue growth.",
-            python_code=code,
-        )
 
     system_prompt = (
         "You write safe, pure-Pandas Python snippets. Only use `df` (already loaded) and `pd`. "
@@ -157,7 +137,6 @@ async def code_writer_node(state: QuantSubgraphState) -> dict[str, Any]:
         schema=GeneratedQuantCode,
         system_prompt=system_prompt,
         user_prompt=user_prompt,
-        mock_factory=_mock_code,
     )
     return {"generated_code": generated.python_code}
 

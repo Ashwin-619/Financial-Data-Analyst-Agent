@@ -1,20 +1,14 @@
-"""Unified LLM interface with Pydantic v2 structured output and MOCK_LLM support."""
+"""Unified LLM interface with Pydantic v2 structured output support."""
 
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
 from typing import TypeVar
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
-
-
-def is_mock_llm() -> bool:
-    """Return True when LLM calls should use deterministic local mocks."""
-    return os.getenv("MOCK_LLM", "true").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _build_chat_model():
@@ -26,10 +20,9 @@ def _build_chat_model():
     if provider == "openai":
         api_key = os.getenv("OPENAI_API_KEY", "").strip()
         if not api_key or api_key == "your-openai-api-key-here":
-            # TODO: Configure OPENAI_API_KEY in .env before setting MOCK_LLM=false.
+            # TODO: Configure OPENAI_API_KEY in .env before running live LLM calls.
             raise RuntimeError(
-                "OPENAI_API_KEY is missing. Set MOCK_LLM=true for local execution "
-                "or provide a valid OPENAI_API_KEY."
+                "OPENAI_API_KEY is missing. Provide a valid OPENAI_API_KEY in your environment or .env."
             )
         from langchain_openai import ChatOpenAI
 
@@ -43,21 +36,14 @@ async def invoke_structured_llm(
     schema: type[T],
     system_prompt: str,
     user_prompt: str,
-    mock_factory: Callable[[], T],
 ) -> T:
-    """Invoke the LLM with a Pydantic v2 schema, or return a deterministic mock.
+    """Invoke the LLM with a Pydantic v2 schema.
 
     Args:
         schema: Pydantic v2 BaseModel class defining the structured output contract.
         system_prompt: System instruction guiding the model behavior.
         user_prompt: Task-specific user prompt containing context and inputs.
-        mock_factory: Zero-argument callable returning a validated schema instance
-            when MOCK_LLM=true.
     """
-    if is_mock_llm():
-        result = mock_factory()
-        return schema.model_validate(result)
-
     model = _build_chat_model()
     structured_model = model.with_structured_output(schema)
     response = await structured_model.ainvoke(
@@ -74,12 +60,8 @@ async def invoke_structured_llm(
 async def invoke_text_llm(
     system_prompt: str,
     user_prompt: str,
-    mock_factory: Callable[[], str],
 ) -> str:
-    """Invoke the LLM for free-form text generation, or return a deterministic mock."""
-    if is_mock_llm():
-        return mock_factory()
-
+    """Invoke the LLM for free-form text generation."""
     model = _build_chat_model()
     response = await model.ainvoke(
         [
